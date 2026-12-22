@@ -179,7 +179,7 @@ python python/benchmark.py                        # 200000 calls for each limite
 python python/benchmark.py --iterations 1000000
 ```
 
-It needs no packages. For the token bucket and the sliding window it times `allow` calls from one thread, spread over 100 clients, and prints the calls per second together with the machine, the Python version and the settings. Every call is allowed, and each limiter is timed once.
+It needs no packages. For the token bucket and the sliding window it times `allow` calls from one thread, spread over 100 clients, and prints the calls per second together with the machine, the Python version and the settings. The limits are set so that every call is allowed, and the time includes the loop around the calls. Each limiter is timed once, so expect results to differ between runs.
 
 ### A saved run
 
@@ -262,7 +262,12 @@ To opt in to allowing calls, pass `fail_open=True` when building the limiter. A 
 
 `connect(url, timeout=0.2)` sets the connect and read timeouts to `timeout` seconds and never retries.
 
-Limiters that share a `prefix` need the same `capacity` and `refill_per_second`. If you pass in your own Redis client, give it short timeouts and no retries, as `connect` does.
+### Using it safely
+
+- If you pass in your own Redis client, give it short timeouts and no retries: a retry after a lost reply can charge twice.
+- Limiters that share a `prefix` must use the same `capacity` and `refill_per_second`.
+- Key expiry runs on the Redis machine's real clock, even with `clock=`.
+- Give Redis enough memory: a client whose key is evicted starts with a full bucket again.
 
 </details>
 
@@ -306,7 +311,7 @@ python -m unittest discover -s tests -v
 
 This runs the Python tests. Where a JDK is found, it also checks that Java and Python give the same answers to the same random calls; without one that test is skipped. The requirements file brings the packages for the Redis and web demo tests; no Redis server is needed, as `fakeredis` runs the script in memory. Without those packages the Redis tests in `tests/test_redis_token_bucket.py` are skipped, and `tests/test_web_demo.py` fails because FastAPI is missing.
 
-`tests/test_redis_real.py` runs against a real Redis server. To run it, start a Redis server and:
+`tests/test_redis_real.py` is for a real Redis server. To run it, start a Redis server and:
 
 ```sh
 RATE_LIMITER_REDIS_URL=redis://localhost:6379/0 python -m unittest discover -s tests -v
@@ -435,7 +440,7 @@ The choice of algorithm is under [Which one to use](#which-one-to-use).
 | Very many different clients at once | Memory grows with them; there is no cap on the number | Limit what counts as a client |
 | Redis counts as down: unreachable, slow, or one of the cases under [When Redis is down](#when-redis-is-down) | Refused, or allowed with `fail_open=True`; see [When Redis is down](#when-redis-is-down) | Watch for the logged warning |
 | A reply from Redis is lost | The call may have been charged although the caller saw a failure | Accept it; `connect` does not retry |
-| Redis fails over or evicts a key | Recent use can be forgotten, so more gets through for a while | Give Redis enough memory, so keys are not evicted |
+| Redis fails over or evicts a key | Recent use can be forgotten, so more gets through for a while | See [Using it safely](#using-it-safely) |
 | A wrong password, a missing permission, or an error reply that does not count as down | The error is raised to the caller | Handle it, and fix the setup |
 | Many users behind one address (web demo) | They share one limit | Pick the client by something better, such as an account |
 

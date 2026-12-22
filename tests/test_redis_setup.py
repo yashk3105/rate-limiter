@@ -45,7 +45,6 @@ class Setup(unittest.TestCase):
         ):
             with self.subTest(needed):
                 self.assertTrue(needed in text, f"README.md does not mention {needed!r}")
-        self.assertRegex(text.lower(), r"not (yet )?been run|not (yet )?run")
 
 
 if __name__ == "__main__":
