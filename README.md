@@ -8,6 +8,8 @@
 <p align="center">
   <a href="https://yashk3105.github.io/rate-limiter/"><strong>Try it live</strong></a>
   &nbsp;·&nbsp;
+  <a href="#the-problem-it-solves">The problem it solves</a>
+  &nbsp;·&nbsp;
   <a href="#run-it">Run it</a>
   &nbsp;·&nbsp;
   <a href="#which-one-to-use">Which one to use</a>
@@ -20,6 +22,20 @@ A rate limiter decides whether a request may go through under a limit such as 10
 The picture is a real run of the code in this repository. Both limiters had a limit of 10 requests in 10 seconds and got the same 43 requests. The bucket starts full and refills while it is used, so **19** got through in one 10-second span. The window counts what really happened, so it never let more than **10** through. [Send your own requests](https://yashk3105.github.io/rate-limiter/) and watch it happen.
 
 **This is my personal project.** It isn't connected to, sponsored by or endorsed by any employer, past or present. It was built by my [AI Team](https://github.com/yashk3105/ai-team): I set the requirements, made the design decisions and reviewed the results.
+
+## The problem it solves
+
+Any service that others can call has the same weak spot: one client can take more than its share. It may be an attack. More often it's a script with a bug, or an app that retries too eagerly.
+
+| What goes wrong | What it costs a business | What a limit does |
+|---|---|---|
+| One client floods the service | Everyone else gets slow pages or errors | That client is told to wait. The others don't notice |
+| Calls run up a bill, such as an AI model or text messages | A surprise invoice | Spending per customer has a ceiling |
+| Someone guesses passwords or copies the whole catalogue | Stolen accounts, lost data | Thousands of tries become a few |
+| A customer uses more than their plan | Paid tiers mean little | Each plan gets the limit it pays for |
+| Refused apps retry at once | A small outage becomes a big one | Each refusal says exactly when to come back |
+
+**Why two versions:** the right one is a business choice. If short bursts are fine, the token bucket feels better to customers. If a limit is a promise, like a paid quota, the sliding window holds it. This is a library with a demo. No company runs it, so I have no production results to show.
 
 ## What happens to a request
 
