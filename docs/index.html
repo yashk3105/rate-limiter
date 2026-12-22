@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rate limiter, live</title>
+<meta name="description" content="Send requests and watch a token bucket and a sliding window give different answers under the same limit.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23163a42'/%3E%3Cpath d='M8 7v13M13 7v13M18 7v13' stroke='%23f2b45c' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M24 20v5' stroke='%23ff9079' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+:root{--ink:#f3f6ef;--body:#bfd0cd;--mute:#9ab2b0;--amber:#f2b45c;--live:#7fd6b4;--coral:#ff9079;--line:#2f5e66;--face:#12343d;color-scheme:dark}
+*{box-sizing:border-box}
+html{background:#0c2329}body{margin:0;min-height:100vh;background:linear-gradient(#163a42,#0c2329);color:var(--body);font:16px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:1080px;margin:0 auto;padding:40px 24px 56px}
+h1,h2{color:var(--ink);margin:0;letter-spacing:-.025em;text-wrap:balance}h1{font-size:clamp(30px,5vw,44px);line-height:1.1}h2{font-size:19px;letter-spacing:-.01em}
+p{margin:0;text-wrap:pretty}.lead{margin-top:10px;font-size:18px;max-width:62ch}
+a{color:var(--amber);text-underline-offset:3px}
+button,input{font:inherit}
+button{min-height:48px;padding:0 20px;border:1px solid #4c777d;border-radius:10px;background:var(--face);color:var(--ink);font-weight:600;cursor:pointer;touch-action:manipulation;transition:background .16s,transform .1s}
+button:hover{background:#1b4650}button:active{transform:scale(.975)}
+button.main{background:var(--amber);border-color:var(--amber);color:#1b1405;font-size:18px;min-height:56px;padding:0 28px}button.main:hover{background:#ffc670}
+button[aria-pressed=true]{border-color:var(--live);color:var(--live)}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.send{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:28px 0 24px}.send small{color:var(--mute);font-size:14px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.lim{border:1px solid var(--line);border-radius:14px;background:rgb(12 35 41/.5);padding:20px;min-width:0}
+.lim header{display:flex;justify-content:space-between;gap:12px;align-items:baseline}.bucket h2{color:var(--amber)}.window h2{color:var(--live)}
+.lim header span{color:var(--mute);font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
+canvas{display:block;width:100%}
+.say{min-height:28px;margin-top:10px;font-size:18px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}.say.no{color:var(--coral)}
+.how{margin-top:4px;font-size:15px}
+.tape{margin-top:16px;border:1px solid var(--line);border-radius:14px;padding:20px;background:rgb(12 35 41/.5)}
+.score{display:flex;flex-wrap:wrap;gap:6px 28px;margin-top:14px;color:var(--ink);font-variant-numeric:tabular-nums}.score b{font-size:22px}
+.b{color:var(--amber)}.w{color:var(--live)}
+.told{margin-top:8px;min-height:48px}
+.set{display:flex;flex-wrap:wrap;gap:16px 32px;margin-top:20px;align-items:end}.set label{display:grid;gap:4px;font-size:15px;min-width:190px;flex:1 1 190px}.set output{color:var(--ink);font-weight:600}
+input[type=range]{width:100%;height:36px;accent-color:var(--amber);cursor:pointer}
+footer{margin-top:36px;border-top:1px solid var(--line);padding-top:20px;font-size:15px;display:grid;gap:8px;max-width:75ch}
+@media(max-width:720px){main{padding:26px 16px 40px}.pair{grid-template-columns:1fr}.send button{flex:1 1 40%;padding:0 12px}.send .main{flex-basis:100%}.send small{display:none}.lim,.tape{padding:16px}}
+@media(prefers-reduced-motion:reduce){button{transition:none}button:active{transform:none}}
+</style>
+</head>
+<body>
+<main>
+<h1>Two limiters, one limit</h1>
+<p class="lead">Every request you send goes to both. They have the same limit, and they won't always agree.</p>
+
+<div class="send">
+  <button class="main" id="one">Send a request</button>
+  <button id="burst">Send 12 quickly</button>
+  <button id="stream" aria-pressed="false">Steady stream</button>
+  <button id="scene">Play the example</button>
+  <small>or press the space bar</small>
+</div>
+
+<div class="pair">
+  <section class="lim bucket" aria-labelledby="hb"><header><h2 id="hb">Token bucket</h2><span id="bn"></span></header><canvas id="bc" height="190" role="img" aria-label="A bucket of tokens that refills steadily"></canvas><p class="say" id="bs"></p><p class="how">Each request takes a token. New ones drip in all the time.</p></section>
+  <section class="lim window" aria-labelledby="hw"><header><h2 id="hw">Sliding window</h2><span id="wn"></span></header><canvas id="wc" height="190" role="img" aria-label="Requests inside the window. They leave on the left when they are old enough"></canvas><p class="say" id="ws"></p><p class="how">Each request is remembered until it leaves on the left. Then its place is free.</p></section>
+</div>
+
+<section class="tape" aria-labelledby="ht">
+  <h2 id="ht">What got through</h2>
+  <canvas id="tc" height="170" role="img" aria-label="The last seconds of requests for both limiters. Let through above the line, refused below it"></canvas>
+  <div class="score"><span class="b">Token bucket <b id="bm">0</b></span><span class="w">Sliding window <b id="wm">0</b></span><span id="most"></span></div>
+  <p class="told" id="told" role="status"></p>
+  <div class="set">
+    <label>Limit <output id="lo"></output><input type="range" id="limit" min="3" max="20" value="10"></label>
+    <label>Window <output id="so"></output><input type="range" id="secs" min="4" max="20" value="10"></label>
+    <label>Stream <output id="ro"></output><input type="range" id="rate" min="0.5" max="8" step="0.5" value="2"></label>
+    <button id="reset">Start again</button>
+  </div>
+</section>
+
+<footer>
+  <p><a href="https://github.com/yashk3105/rate-limiter">The code on GitHub</a>, in Python and Java, with tests and a version for several servers.</p>
+  <p>This page runs a small JavaScript copy of the two limiters in your browser. It gives the right answers on the same 13 shared cases that Python and Java are tested with. Nothing you do here is sent anywhere.</p>
+  <p>This is a personal project. It isn't connected to, sponsored by or endorsed by any employer, past or present.</p>
+</footer>
+</main>
+<script type="module">
+import { SlidingWindow, TokenBucket } from "./limiter.js";
+const $ = (id) => document.getElementById(id), css = getComputedStyle(document.documentElement), C = Object.fromEntries(["ink", "mute", "amber", "live", "coral", "line"].map((k) => [k, css.getPropertyValue(`--${k}`).trim()]));
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+let limit = 10, secs = 10, start = 0, log = [], bucket, win, best = { b: 0, w: 0 }, last = {}, streaming = false, due = 0, plan = [], shown = "";
+const now = () => performance.now() / 1000 - start;
+function reset() {
+  start = performance.now() / 1000; log = []; best = { b: 0, w: 0 }; last = {}; plan = []; due = 0;
+  bucket = new TokenBucket(limit, limit / secs, () => clock); win = new SlidingWindow(limit, secs, () => clock);
+  $("lo").textContent = `${limit} requests`; $("so").textContent = `${secs} seconds`; $("ro").textContent = `${$("rate").value} a second`;
+}
+let clock = 0;
+/** The most let through in any span as long as the window that ends at the newest request. */
+const inSpan = (key) => { const at = log.at(-1).at; return log.filter((x) => x[key] && at - x.at < secs).length; };
+function send(at = now()) {
+  clock = Math.max(at, log.at(-1)?.at ?? 0); const b = bucket.allow("you"), w = win.allow("you");
+  log.push({ at: clock, b: b.allowed, w: w.allowed }); last = { at: clock, b, w };
+  best.b = Math.max(best.b, inSpan("b")); best.w = Math.max(best.w, inSpan("w"));
+  while (log.length > 4000 || log[0].at < clock - secs * 3) log.shift();
+}
+const wait = (s) => (s < 0.05 ? "now" : `in ${s < 10 ? s.toFixed(1) : Math.round(s)} s`);
+function words(el, r, t) {
+  const left = r && !r.allowed ? last.at + r.retryAfter - t : 0;
+  el.textContent = !r ? "Ready" : r.allowed ? "Let through" : left > 0 ? `Refused. Try again ${wait(left)}` : "Refused. There is room again"; el.classList.toggle("no", !!r && !r.allowed && left > 0);
+}
+function paper(id, h) {
+  const c = $(id), w = c.clientWidth, d = devicePixelRatio || 1;
+  if (c.width !== Math.round(w * d) || c.height !== Math.round(h * d)) { c.width = Math.round(w * d); c.height = Math.round(h * d); c.style.height = `${h}px`; }
+  const g = c.getContext("2d"); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h); g.font = "13px ui-monospace,Menlo,monospace"; return [g, w];
+}
+const pill = (g, x, y, w, h, col) => { g.fillStyle = col; g.beginPath(); g.roundRect(x, y, w, h, Math.min(w, h) / 2); g.fill(); };
+function drawBucket(t) {
+  const [g, w] = paper("bc", 190), n = bucket.level("you"), bw = Math.min(250, w - 40), x = (w - bw) / 2, top = 34, h = 142, slope = 20, y = top + h - (n / limit) * h, edge = (yy) => ((yy - top) / h) * slope;
+  const fresh = last.at !== undefined && t - last.at < 0.25;
+  g.save(); g.beginPath(); g.moveTo(x, top); g.lineTo(x + slope, top + h); g.lineTo(x + bw - slope, top + h); g.lineTo(x + bw, top); g.closePath(); g.clip();
+  g.fillStyle = "rgb(242 180 92 / .2)"; g.fillRect(x, y, bw, top + h - y); g.fillStyle = C.amber; g.fillRect(x, y, bw, 2.5); g.restore();
+  g.strokeStyle = fresh && !last.b.allowed ? C.coral : C.line; g.lineWidth = 2.5; g.beginPath(); g.moveTo(x, top); g.lineTo(x + slope, top + h); g.lineTo(x + bw - slope, top + h); g.lineTo(x + bw, top); g.stroke();
+  g.strokeStyle = C.line; g.lineWidth = 1; for (let i = 1; i < limit; i++) { const yy = top + h - (i / limit) * h; g.beginPath(); g.moveTo(x + edge(yy), yy); g.lineTo(x + edge(yy) + 10, yy); g.stroke(); }
+  g.fillStyle = C.ink; g.textAlign = "center"; g.font = "600 34px ui-sans-serif,system-ui,sans-serif"; g.fillText(Math.floor(n + 1e-9), w / 2, top + h / 2 + 12);
+  if (n < limit && !still.matches) { const k = (n % 1); pill(g, w / 2 - 3.5, 4 + k * (y - 14), 7, 11, C.amber); }
+}
+function drawWindow(t) {
+  const [g, w] = paper("wc", 190), list = win.entries("you"), X = (at) => w - 14 - ((t - at) / secs) * (w - 28), y = 128;
+  g.fillStyle = "rgb(127 214 180 / .08)"; g.beginPath(); g.roundRect(14, 40, w - 28, y - 40, 8); g.fill(); g.strokeStyle = C.line; g.lineWidth = 1.5; g.stroke();
+  for (const e of list) pill(g, X(e.at) - 2, 56, 4, y - 72, C.live);
+  g.fillStyle = C.mute; g.textAlign = "left"; g.fillText(`${secs} s ago`, 14, y + 22); g.textAlign = "right"; g.fillText("now", w - 14, y + 22);
+  const gap = Math.min(22, (w - 28) / limit), x0 = (w - gap * limit) / 2; // places taken, places free
+  for (let i = 0; i < limit; i++) { g.beginPath(); g.arc(x0 + gap * (i + 0.5), y + 46, Math.min(6, gap * 0.36), 0, 7); g.lineWidth = 1.5; if (i < list.length) { g.fillStyle = C.live; g.fill(); } else { g.strokeStyle = C.line; g.stroke(); } }
+}
+function drawTape(t) {
+  const [g, w] = paper("tc", 170), span = secs * 2, X = (at) => w - ((t - at) / span) * w;
+  for (const [key, y, col] of [["b", 62, C.amber], ["w", 132, C.live]]) {
+    g.strokeStyle = C.line; g.lineWidth = 1; g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke();
+    for (const e of log) { const x = X(e.at); if (x < -4) continue; if (e[key]) pill(g, x - 1.5, y - 38, 3, 35, col); else pill(g, x - 1.5, y + 4, 3, 12, C.coral); }
+  }
+  g.fillStyle = C.mute; g.textAlign = "left"; g.fillText(`${span} s ago`, 0, 168); g.textAlign = "right"; g.fillText("now", w, 168);
+}
+function lesson() {
+  const s = best.b > limit ? `The bucket let ${best.b} through in ${secs} seconds, over the limit of ${limit}. It started full, and kept refilling while you used it.` : best.w >= limit ? "Both are at the limit. Keep sending: the bucket gives back one at a time, the window waits for old requests to leave." : log.length ? "Room for both so far. Send more, or play the example." : "Nothing sent yet.";
+  if (s !== shown) $("told").textContent = shown = s;
+}
+function frame() {
+  const t = now();
+  while (plan.length && plan[0] <= t) send(plan.shift());
+  if (streaming) { const gap = 1 / $("rate").value; if (due < t - 1) due = t; while (due <= t) { send(due); due += gap; } }
+  clock = Math.max(t, clock);
+  drawBucket(t); drawWindow(t); drawTape(t); words($("bs"), last.b, t); words($("ws"), last.w, t);
+  $("bn").textContent = `${Math.floor(bucket.level("you") + 1e-9)} of ${limit} tokens`; $("wn").textContent = `${win.entries("you").length} of ${limit} used`;
+  $("bm").textContent = best.b; $("wm").textContent = best.w; $("most").textContent = `the most in any ${secs} seconds`; lesson();
+  requestAnimationFrame(frame);
+}
+const stream = (on) => { streaming = on; due = now(); $("stream").setAttribute("aria-pressed", on); $("stream").textContent = on ? "Stop the stream" : "Steady stream"; };
+$("one").onclick = () => send();
+$("burst").onclick = () => { const t = now(); plan = [...Array(12).keys()].map((i) => t + i * 0.05).concat(plan).sort((a, b) => a - b); };
+$("stream").onclick = () => stream(!streaming);
+$("scene").onclick = () => { stream(false); limit = secs = 10; $("limit").value = $("secs").value = 10; clock = 0; reset(); plan = [...Array(12).keys()].map((i) => 0.4 + i * 0.1).concat([...Array(31).keys()].map((i) => 2 + i * 0.6)); };
+$("reset").onclick = () => { stream(false); clock = 0; reset(); };
+for (const id of ["limit", "secs"]) $(id).oninput = () => { limit = +$("limit").value; secs = +$("secs").value; clock = 0; reset(); };
+$("rate").oninput = () => { $("ro").textContent = `${$("rate").value} a second`; };
+addEventListener("keydown", (e) => { if (e.code === "Space" && !e.repeat && !/^(BUTTON|INPUT|A)$/.test(e.target.tagName)) { e.preventDefault(); send(); } });
+reset(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>
