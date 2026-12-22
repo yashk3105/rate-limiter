@@ -1,0 +1,17 @@
+._*
+.DS_Store
+.env
+.env.*
+!.env.example
+.ai-team/
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+coverage/
+/smoke_tmp.py
+java/out/
+# The examples the README says to save here.
+/example.py
+/Example.java

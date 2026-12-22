@@ -1,0 +1,45 @@
+{"cases": [
+  {"name": "burst then refused until the window has passed", "limit": 3, "window_seconds": 10,
+   "steps": [
+     {"at": 0, "client": "a", "allowed": true, "remaining": 2, "retry_after": 0},
+     {"at": 0, "client": "a", "allowed": true, "remaining": 1, "retry_after": 0},
+     {"at": 0, "client": "a", "allowed": true, "remaining": 0, "retry_after": 0},
+     {"at": 0, "client": "a", "allowed": false, "remaining": 0, "retry_after": 10},
+     {"at": 5, "client": "a", "allowed": false, "remaining": 0, "retry_after": 5},
+     {"at": 10, "client": "a", "allowed": true, "remaining": 2, "retry_after": 0}
+   ]},
+  {"name": "each call expires on its own", "limit": 5, "window_seconds": 10,
+   "steps": [
+     {"at": 0, "client": "a", "cost": 2, "allowed": true, "remaining": 3, "retry_after": 0},
+     {"at": 4, "client": "a", "cost": 3, "allowed": true, "remaining": 0, "retry_after": 0},
+     {"at": 6, "client": "a", "cost": 2, "allowed": false, "remaining": 0, "retry_after": 4},
+     {"at": 6, "client": "a", "cost": 3, "allowed": false, "remaining": 0, "retry_after": 8},
+     {"at": 10, "client": "a", "cost": 2, "allowed": true, "remaining": 0, "retry_after": 0},
+     {"at": 14, "client": "a", "cost": 3, "allowed": true, "remaining": 0, "retry_after": 0}
+   ]},
+  {"name": "clients have separate windows", "limit": 2, "window_seconds": 10,
+   "steps": [
+     {"at": 0, "client": "a", "cost": 2, "allowed": true, "remaining": 0, "retry_after": 0},
+     {"at": 0, "client": "b", "allowed": true, "remaining": 1, "retry_after": 0},
+     {"at": 0, "client": "a", "allowed": false, "remaining": 0, "retry_after": 10}
+   ]},
+  {"name": "a refused call takes nothing", "limit": 5, "window_seconds": 10,
+   "steps": [
+     {"at": 0, "client": "a", "cost": 3, "allowed": true, "remaining": 2, "retry_after": 0},
+     {"at": 0, "client": "a", "cost": 4, "allowed": false, "remaining": 2, "retry_after": 10},
+     {"at": 0, "client": "a", "cost": 2, "allowed": true, "remaining": 0, "retry_after": 0}
+   ]},
+  {"name": "cost larger than the limit", "limit": 5, "window_seconds": 10,
+   "steps": [
+     {"at": 0, "client": "a", "cost": 6, "allowed": false, "remaining": 5, "retry_after": null},
+     {"at": 0, "client": "a", "cost": 5, "allowed": true, "remaining": 0, "retry_after": 0},
+     {"at": 100, "client": "a", "cost": 6, "allowed": false, "remaining": 5, "retry_after": null}
+   ]},
+  {"name": "clock going backwards", "limit": 5, "window_seconds": 10,
+   "steps": [
+     {"at": 100, "client": "a", "cost": 5, "allowed": true, "remaining": 0, "retry_after": 0},
+     {"at": 50, "client": "a", "allowed": false, "remaining": 0, "retry_after": 10},
+     {"at": 105, "client": "a", "allowed": false, "remaining": 0, "retry_after": 5},
+     {"at": 110, "client": "a", "allowed": true, "remaining": 4, "retry_after": 0}
+   ]}
+]}

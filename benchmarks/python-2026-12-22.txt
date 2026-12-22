@@ -1,0 +1,9 @@
+machine: arm64, 8 CPUs
+system: Darwin 27.2.0
+python: CPython 3.11.2
+iterations: 200000 calls for each limiter, one run each
+settings: 1 thread, 100 clients in turn, cost 1, clock time.monotonic
+token_bucket settings: capacity=200000, refill_per_second=3333.33
+sliding_window settings: limit=200000, window_seconds=60
+token_bucket: 552,359 calls/s (200000 of 200000 allowed)
+sliding_window: 222,575 calls/s (200000 of 200000 allowed)

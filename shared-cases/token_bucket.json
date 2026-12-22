@@ -1,0 +1,48 @@
+{"cases": [
+  {"name": "burst then refill", "capacity": 3, "refill_per_second": 1,
+   "steps": [
+     {"at": 0, "client": "a", "allowed": true, "remaining": 2, "retry_after": 0},
+     {"at": 0, "client": "a", "allowed": true, "remaining": 1, "retry_after": 0},
+     {"at": 0, "client": "a", "allowed": true, "remaining": 0, "retry_after": 0},
+     {"at": 0, "client": "a", "allowed": false, "remaining": 0, "retry_after": 1},
+     {"at": 1, "client": "a", "allowed": true, "remaining": 0, "retry_after": 0}
+   ]},
+  {"name": "fractions are kept between calls", "capacity": 2, "refill_per_second": 0.5,
+   "steps": [
+     {"at": 0, "client": "a", "cost": 2, "allowed": true, "remaining": 0, "retry_after": 0},
+     {"at": 1, "client": "a", "allowed": false, "remaining": 0, "retry_after": 1},
+     {"at": 2, "client": "a", "allowed": true, "remaining": 0, "retry_after": 0}
+   ]},
+  {"name": "refill stops at capacity", "capacity": 2, "refill_per_second": 1,
+   "steps": [
+     {"at": 0, "client": "a", "cost": 2, "allowed": true, "remaining": 0, "retry_after": 0},
+     {"at": 100, "client": "a", "cost": 2, "allowed": true, "remaining": 0, "retry_after": 0},
+     {"at": 100, "client": "a", "allowed": false, "remaining": 0, "retry_after": 1}
+   ]},
+  {"name": "clients have separate buckets", "capacity": 2, "refill_per_second": 1,
+   "steps": [
+     {"at": 0, "client": "a", "cost": 2, "allowed": true, "remaining": 0, "retry_after": 0},
+     {"at": 0, "client": "b", "allowed": true, "remaining": 1, "retry_after": 0},
+     {"at": 0, "client": "a", "allowed": false, "remaining": 0, "retry_after": 1},
+     {"at": 50, "client": "c", "cost": 2, "allowed": true, "remaining": 0, "retry_after": 0}
+   ]},
+  {"name": "a refused call takes nothing", "capacity": 5, "refill_per_second": 1,
+   "steps": [
+     {"at": 0, "client": "a", "cost": 3, "allowed": true, "remaining": 2, "retry_after": 0},
+     {"at": 0, "client": "a", "cost": 4, "allowed": false, "remaining": 2, "retry_after": 2},
+     {"at": 0, "client": "a", "cost": 2, "allowed": true, "remaining": 0, "retry_after": 0}
+   ]},
+  {"name": "cost larger than the bucket", "capacity": 5, "refill_per_second": 1,
+   "steps": [
+     {"at": 0, "client": "a", "cost": 6, "allowed": false, "remaining": 5, "retry_after": null},
+     {"at": 0, "client": "a", "cost": 5, "allowed": true, "remaining": 0, "retry_after": 0},
+     {"at": 100, "client": "a", "cost": 6, "allowed": false, "remaining": 5, "retry_after": null}
+   ]},
+  {"name": "clock going backwards", "capacity": 5, "refill_per_second": 1,
+   "steps": [
+     {"at": 100, "client": "a", "cost": 5, "allowed": true, "remaining": 0, "retry_after": 0},
+     {"at": 50, "client": "a", "allowed": false, "remaining": 0, "retry_after": 1},
+     {"at": 100, "client": "a", "allowed": false, "remaining": 0, "retry_after": 1},
+     {"at": 101, "client": "a", "allowed": true, "remaining": 0, "retry_after": 0}
+   ]}
+]}
