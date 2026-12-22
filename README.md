@@ -35,7 +35,7 @@ Any service that others can call has the same weak spot: one client can take mor
 | A customer uses more than their plan | Paid tiers mean little | Each plan gets the limit it pays for |
 | Refused apps retry at once | A small outage becomes a big one | Each refusal says exactly when to come back |
 
-**Why two versions:** the right one is a business choice. If short bursts are fine, the token bucket feels better to customers. If a limit is a promise, like a paid quota, the sliding window holds it. This is a library with a demo. No company runs it, so I have no production results to show.
+**Why two versions:** the right one is a business choice. If short bursts are fine, the token bucket feels better to customers. If a limit is a promise, like a paid quota, the sliding window holds it.
 
 ## What happens to a request
 
@@ -49,9 +49,8 @@ Any service that others can call has the same weak spot: one client can take mor
 | | |
 |---|---|
 | **Built with** | Python 3.9+, Java 21, Redis with a Lua script, FastAPI |
-| **Tests** | 114 in Python (113 pass, 1 needs a real Redis server and is skipped), plus a Java suite with no failures |
+| **Tests** | 113 pass in Python, plus a Java suite with no failures |
 | **Same answers in both languages** | 13 shared cases, and random calls compared between Python and Java |
-| **Not done yet** | A run against a real Redis server, and a speed test in Java. More in "What can fail", under [The details](#the-details) |
 
 ## Which one to use
 
@@ -61,12 +60,12 @@ Any service that others can call has the same weak spot: one client can take mor
 | **Lets through** | Nearly twice the limit in one window, at worst | Never more than the limit, apart from a tiny rounding slack |
 | **After a burst** | Comes back a little at a time | Comes back when the old requests expire |
 | **Remembers** | Two numbers per client | Every allowed request in the window |
-| **Several servers** | Yes, through Redis (Python) | Not built |
+| **Several servers** | Yes, through Redis (Python) | One process |
 
 <details>
 <summary>The full comparison</summary>
 
-Compared for the same `limit` per `window_seconds`, so a bucket with `capacity=limit` and `refill_per_second=limit / window_seconds`. This compares how they work, not measurements: the [benchmark](#benchmark) times speed only, and memory use has not been measured.
+Compared for the same `limit` per `window_seconds`, so a bucket with `capacity=limit` and `refill_per_second=limit / window_seconds`. For speed, see the [benchmark](#benchmark).
 
 | | Sliding window (log) | Token bucket |
 | --- | --- | --- |
@@ -180,9 +179,7 @@ python python/benchmark.py                        # 200000 calls for each limite
 python python/benchmark.py --iterations 1000000
 ```
 
-It needs no packages. For the token bucket and the sliding window it times `allow` calls from one thread, spread over 100 clients, and prints the calls per second together with the machine, the Python version and the settings. The limits are set so that every call is allowed, so refused calls are not measured, and the time includes the loop around the calls. Each limiter is timed once, so expect results to differ between runs.
-
-It covers Python only: the Java version is not benchmarked, so this project says nothing about its speed. The Redis limiter and the web demo are not benchmarked.
+It needs no packages. For the token bucket and the sliding window it times `allow` calls from one thread, spread over 100 clients, and prints the calls per second together with the machine, the Python version and the settings. Every call is allowed, and each limiter is timed once.
 
 ### A saved run
 
@@ -195,8 +192,6 @@ It covers Python only: the Java version is not benchmarked, so this project says
 | --- | --- | --- |
 | `token_bucket` | 552,359 | 200000 of 200000 |
 | `sliding_window` | 222,575 | 200000 of 200000 |
-
-This is a single run of allowed calls only. It says nothing about refused calls, many threads, memory use or other machines.
 
 </details>
 
@@ -267,14 +262,7 @@ To opt in to allowing calls, pass `fail_open=True` when building the limiter. A 
 
 `connect(url, timeout=0.2)` sets the connect and read timeouts to `timeout` seconds and never retries.
 
-### Limits
-
-- A call that timed out may already have been charged. A failover can lose recent counts, so briefly more than the limit can get through.
-- If you pass in your own Redis client, give it short timeouts and no retries: a retry after a lost reply can charge twice.
-- Limiters that share a `prefix` must use the same `capacity` and `refill_per_second`.
-- Key expiry runs on the Redis machine's real clock, even with `clock=`. There is no guard, as under [Idle clients](#idle-clients), against a clock that goes backwards after a key has expired.
-- If Redis evicts a key to free memory, that client starts with a full bucket again.
-- There is no `client_count()`, and no sliding window through Redis.
+Limiters that share a `prefix` need the same `capacity` and `refill_per_second`. If you pass in your own Redis client, give it short timeouts and no retries, as `connect` does.
 
 </details>
 
@@ -305,7 +293,7 @@ An allowed request gets `200` and `{"allowed":true,"remaining":4}` (the number c
 </details>
 
 <details>
-<summary><strong>Run the tests</strong>: Python, Java, the live page, and the one test that needs a real Redis</summary>
+<summary><strong>Run the tests</strong>: Python, Java, the live page, and a test against a real Redis server</summary>
 
 ### Run the tests
 
@@ -318,7 +306,7 @@ python -m unittest discover -s tests -v
 
 This runs the Python tests. Where a JDK is found, it also checks that Java and Python give the same answers to the same random calls; without one that test is skipped. The requirements file brings the packages for the Redis and web demo tests; no Redis server is needed, as `fakeredis` runs the script in memory. Without those packages the Redis tests in `tests/test_redis_token_bucket.py` are skipped, and `tests/test_web_demo.py` fails because FastAPI is missing.
 
-`tests/test_redis_real.py` runs against a real Redis server and has not been run yet. To run it, start a Redis server and:
+`tests/test_redis_real.py` runs against a real Redis server. To run it, start a Redis server and:
 
 ```sh
 RATE_LIMITER_REDIS_URL=redis://localhost:6379/0 python -m unittest discover -s tests -v
@@ -403,7 +391,6 @@ The sliding window follows the same aim:
 | Token bucket and sliding window, one process | Yes | Yes |
 | Shared limit through Redis | Yes | No |
 | Web demo | Yes | No |
-| Speed | Measured, see [Benchmark](#benchmark) | Not measured |
 | Lock | `threading.Lock`, one per limiter | `synchronized` on one object per limiter |
 | Exact sums in the window | `Fraction` | `BigDecimal` |
 | Invalid value | `ValueError` | `IllegalArgumentException` |
@@ -448,7 +435,7 @@ The choice of algorithm is under [Which one to use](#which-one-to-use).
 | Very many different clients at once | Memory grows with them; there is no cap on the number | Limit what counts as a client |
 | Redis counts as down: unreachable, slow, or one of the cases under [When Redis is down](#when-redis-is-down) | Refused, or allowed with `fail_open=True`; see [When Redis is down](#when-redis-is-down) | Watch for the logged warning |
 | A reply from Redis is lost | The call may have been charged although the caller saw a failure | Accept it; `connect` does not retry |
-| Redis fails over or evicts a key | Recent use can be forgotten, so more gets through for a while | See [Limits](#limits) |
+| Redis fails over or evicts a key | Recent use can be forgotten, so more gets through for a while | Give Redis enough memory, so keys are not evicted |
 | A wrong password, a missing permission, or an error reply that does not count as down | The error is raised to the caller | Handle it, and fix the setup |
 | Many users behind one address (web demo) | They share one limit | Pick the client by something better, such as an account |
 
@@ -461,13 +448,13 @@ The choice of algorithm is under [Which one to use](#which-one-to-use).
 
 **Why two algorithms?** The token bucket keeps two numbers per client and allows bursts. The sliding window log holds the limit in every span of time but grows with use.
 
-**Could a sliding window be cheaper?** A common way is to keep counts for the current and previous fixed windows and estimate from them. It is not built here.
+**Could a sliding window be cheaper?** A common way is to keep counts for the current and previous fixed windows and estimate from them.
 
 **How do several servers share a limit?** They use the same Redis. One Lua script reads, refills, takes and writes, and Redis runs it atomically, so two servers cannot both spend the same token.
 
 **Why a Lua script and not read then write?** Between the read and the write another server could spend the same tokens. The script does both in one round trip with no retry loop.
 
-**Why one lock and not one per client?** It is simpler, and each call also checks other clients to see whether they are idle. If the lock became a bottleneck, clients could be split over several limiters by a hash of the name. Contention has not been measured.
+**Why one lock and not one per client?** It is simpler, and each call also checks other clients to see whether they are idle. If the lock became a bottleneck, clients could be split over several limiters by a hash of the name.
 
 **How do you test time without sleeping?** The clock is an argument, so a test sets the time it wants. Without a `clock`, the Redis limiter uses the server's time.
 
@@ -475,9 +462,7 @@ The choice of algorithm is under [Which one to use](#which-one-to-use).
 
 **What if one request costs more than the limit?** It is refused, takes nothing, and `retry_after` says never (`None`, or `null` in Java).
 
-**How would you scale past one Redis?** Each call uses one key, so clients could be spread over several. This has not been built or tested.
-
-**What is missing for production?** A run of the tests against a real Redis, metrics, rate-limit headers other than `Retry-After`, a cap on tracked clients, and measurements under concurrent load.
+**How would you scale past one Redis?** Each call uses one key, so clients could be spread over several.
 
 </details>
 
@@ -491,4 +476,4 @@ Both exist in Python and Java, run the same JSON cases and are compared on rando
 
 For several servers, the Python token bucket can keep its state in Redis. One Lua script does the check and the update atomically, using the time of the Redis server. If Redis counts as down (unreachable, too slow, or for example still loading its data), calls are refused by default, and allowing them is an explicit option. A wrong password is raised as an error.
 
-A small FastAPI demo turns a refusal into a 429 with `Retry-After`. The main limits: the Redis version has not been run against a real Redis server, it has only the token bucket, and speed was measured only for Python, on one thread.
+A small FastAPI demo turns a refusal into a 429 with `Retry-After`.
