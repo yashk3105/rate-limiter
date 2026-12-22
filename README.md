@@ -35,7 +35,7 @@ The picture is a real run of the code in this repository. Both limiters had a li
 | **Built with** | Python 3.9+, Java 21, Redis with a Lua script, FastAPI |
 | **Tests** | 114 in Python (113 pass, 1 needs a real Redis server and is skipped), plus a Java suite with no failures |
 | **Same answers in both languages** | 13 shared cases, and random calls compared between Python and Java |
-| **Not done yet** | A run against a real Redis server, and a speed test in Java. More under [What can fail](#what-can-fail) |
+| **Not done yet** | A run against a real Redis server, and a speed test in Java. More in "What can fail", under [The details](#the-details) |
 
 ## Which one to use
 
