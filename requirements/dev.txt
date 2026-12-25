@@ -1,5 +1,5 @@
--r requirements-redis.txt
--r requirements-web.txt
+-r redis.txt
+-r web.txt
 fakeredis==2.32.1
 lupa==2.5
 sortedcontainers==2.4.0

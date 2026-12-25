@@ -3,8 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Rate limiter, live</title>
-<meta name="description" content="Send requests and watch a token bucket and a sliding window give different answers under the same limit.">
+<title>Rate limiter: one client can't slow everyone down</title>
+<meta name="description" content="For teams that run a service others call. A client that takes more than its share is told to wait. Send requests to two limiters with the same limit and see where they differ.">
+<link rel="canonical" href="https://yashk3105.github.io/rate-limiter/">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Rate limiter"><meta property="og:url" content="https://yashk3105.github.io/rate-limiter/">
+<meta property="og:title" content="Rate limiter: one client can't slow everyone down">
+<meta property="og:description" content="For teams that run a service others call. A client that takes more than its share is told to wait. Send requests to two limiters with the same limit and see where they differ.">
+<meta property="og:image" content="https://yashk3105.github.io/rate-limiter/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Rate limiter. One client can't slow your service down for everyone, or run up its bill.">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23163a42'/%3E%3Cpath d='M8 7v13M13 7v13M18 7v13' stroke='%23f2b45c' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M24 20v5' stroke='%23ff9079' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
 :root{--ink:#f3f6ef;--body:#bfd0cd;--mute:#9ab2b0;--amber:#f2b45c;--live:#7fd6b4;--coral:#ff9079;--line:#2f5e66;--face:#12343d;color-scheme:dark}
@@ -37,12 +43,31 @@ input[type=range]{width:100%;height:36px;accent-color:var(--amber);cursor:pointe
 footer{margin-top:36px;border-top:1px solid var(--line);padding-top:20px;font-size:15px;display:grid;gap:8px;max-width:75ch}
 @media(max-width:720px){main{padding:26px 16px 40px}.pair{grid-template-columns:1fr}.send button{flex:1 1 40%;padding:0 12px}.send .main{flex-basis:100%}.send small{display:none}.lim,.tape{padding:16px}}
 @media(prefers-reduced-motion:reduce){button{transition:none}button:active{transform:none}}
+/* first screen */
+main{padding-top:0}
+.bar1{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:60px;border-bottom:1px solid var(--line)}
+.name{display:flex;align-items:center;gap:10px;color:var(--ink);font-size:18px;font-weight:650;letter-spacing:-.01em;white-space:nowrap}.name svg{width:26px;height:26px;border-radius:6px;box-shadow:0 0 0 1px var(--line)}
+.bar1 div{display:flex;align-items:center;gap:20px;font-size:14.5px;color:var(--mute);white-space:nowrap}.bar1 a{padding:11px 0}.bar1 a span{white-space:pre}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) 372px;gap:20px 56px;align-items:center;padding:26px 0 24px}
+.eyebrow{color:var(--amber);font-size:15px;font-weight:600;margin-bottom:8px}
+h1{font-size:36px;line-height:1.12}.lead{margin-top:12px;font-size:17px;max-width:58ch}
+.task1{display:flex;flex-wrap:wrap;gap:2px 14px;align-items:baseline;margin:0 0 14px;padding-top:16px;border-top:1px solid var(--line)}.task1 h2{font-size:20px;color:var(--amber);letter-spacing:-.01em}.task1 p{font-size:15px;color:var(--body)}
+.ev{display:grid;gap:10px}.ev div{display:grid;grid-template-columns:112px 1fr;align-items:center;gap:0 12px;font-size:15px}.ev div span{white-space:nowrap}.ev i{display:flex;align-items:center;justify-content:flex-end;height:36px;width:calc(var(--n)/20*100%);border-radius:6px;padding-right:10px;color:#0c2329;font:700 20px/1 ui-sans-serif,system-ui,sans-serif;background:var(--live)}.ev .b i{background:linear-gradient(90deg,var(--amber) 0 calc(10/19*100%),var(--coral) 0)}.ev p{font-size:15px;line-height:1.4}.ev .t{color:var(--ink);font-size:15.5px;font-weight:600}
+.send{margin:0 0 16px}
+@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:720px){main{padding-top:0}.bar1{min-height:52px;gap:10px}.bar1 div{gap:12px;font-size:14px}.hero{gap:16px;padding:18px 0 16px}.eyebrow{font-size:14.5px;margin-bottom:6px}h1{font-size:27px}.lead{font-size:16px;margin-top:8px;line-height:1.45}.task1{padding-top:12px;margin-bottom:12px}.task1 h2{font-size:18px;line-height:1.3}}
+@media(max-width:480px){.bar1 a span{display:none}}
+@media(max-width:860px){.ev{max-width:460px;gap:7px}.ev i{height:28px;font-size:17px}}
 </style>
 </head>
 <body>
 <main>
-<h1>Two limiters, one limit</h1>
-<p class="lead">Every request you send goes to both. They have the same limit, and they won't always agree.</p>
+<header class="bar1"><span class="name"><svg aria-hidden="true" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#163a42"/><path d="M8 7v13M13 7v13M18 7v13" stroke="#f2b45c" stroke-width="3" stroke-linecap="round"/><path d="M24 20v5" stroke="#ff9079" stroke-width="3" stroke-linecap="round"/></svg>Rate limiter</span><div><span class="pp">Personal project</span><a href="https://github.com/yashk3105/rate-limiter"><span>Code on </span>GitHub</a></div></header>
+<div class="hero"><div><p class="eyebrow">For teams that run a service others call</p>
+<h1>One client can't slow your service down for everyone, or run up its bill.</h1>
+<p class="lead">A rate limiter tells a client that takes more than its share to wait, and says when to come back. This one is built twice, in Python and Java.</p></div>
+<div class="ev"><p class="t">Same limit of 10 in 10 seconds</p><div class="b"><span>Token bucket</span><i style="--n:19">19</i></div><div class="w"><span>Sliding window</span><i style="--n:10">10</i></div><p>One rule let 19 through, the other never more than 10.</p></div></div>
+<div class="task1"><h2>Send requests to both and see where they differ.</h2><p>Two limiters, one limit.</p></div>
 
 <div class="send">
   <button class="main" id="one">Send a request</button>

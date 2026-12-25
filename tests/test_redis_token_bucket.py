@@ -6,7 +6,7 @@ The interface under test (python/redis_token_bucket.py):
                      prefix="ratelimit", fail_open=False)
     allow(client, cost=1) -> (allowed, remaining, retry_after)
 
-Needs requirements-dev.txt. Without those packages the whole module is skipped.
+Needs requirements/dev.txt. Without those packages the whole module is skipped.
 No Redis server is used: fakeredis runs the Lua script in memory.
 """
 import json

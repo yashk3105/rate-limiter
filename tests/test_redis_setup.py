@@ -24,11 +24,11 @@ class Setup(unittest.TestCase):
         self.assertEqual(importing, ["redis_token_bucket.py"])
 
     def test_redis_requirement_is_pinned(self):
-        self.assertIn("redis==7.0.1", self.read("requirements-redis.txt").split())
+        self.assertIn("redis==7.0.1", self.read("requirements/redis.txt").split())
 
     def test_development_requirements_are_pinned(self):
-        text = self.read("requirements-dev.txt")
-        self.assertIn("-r requirements-redis.txt", text)
+        text = self.read("requirements/dev.txt")
+        self.assertIn("-r redis.txt", text)
         for name in ("fakeredis", "lupa", "sortedcontainers"):
             with self.subTest(name):
                 self.assertRegex(text, rf"(?m)^{name}==\d")
@@ -39,7 +39,7 @@ class Setup(unittest.TestCase):
             "RedisTokenBucket",
             "connect(",
             "fail_open",
-            "requirements-redis.txt",
+            "requirements/redis.txt",
             "RATE_LIMITER_REDIS_URL",
             "Redis 5",
         ):

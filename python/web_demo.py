@@ -1,6 +1,6 @@
 """A small web demo: one endpoint limited per client address.
 
-This and nothing else needs FastAPI (requirements-web.txt).
+This and nothing else needs FastAPI (requirements/web.txt).
 """
 import math
 import time

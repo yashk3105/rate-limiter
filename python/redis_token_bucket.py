@@ -1,7 +1,7 @@
 """Token bucket shared by several servers through Redis.
 
 Each call runs one Lua script, which Redis runs atomically. This is the only
-module that needs the `redis` package (requirements-redis.txt).
+module that needs the `redis` package (requirements/redis.txt).
 """
 import logging
 import math

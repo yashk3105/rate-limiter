@@ -227,7 +227,7 @@ Cost over the limit, a clock going backwards, invalid values (`limit` and `windo
 `RedisTokenBucket` (in `python/redis_token_bucket.py`) is a token bucket whose buckets are kept in Redis, so all servers using the same Redis share one limit per client. It needs Redis 5 or later and the `redis` package:
 
 ```sh
-pip install -r requirements-redis.txt
+pip install -r requirements/redis.txt
 ```
 
 ```python
@@ -279,7 +279,7 @@ To opt in to allowing calls, pass `fail_open=True` when building the limiter. A 
 `python/web_demo.py` is a FastAPI app with one endpoint, `GET /limited`, limited per client address by a token bucket: bursts of 5, then 1 request a second. From the repository root:
 
 ```sh
-pip install -r requirements-web.txt
+pip install -r requirements/web.txt
 python -m uvicorn --app-dir python web_demo:app --no-proxy-headers
 ```
 
@@ -305,7 +305,7 @@ An allowed request gets `200` and `{"allowed":true,"remaining":4}` (the number c
 From the repository root:
 
 ```sh
-pip install -r requirements-dev.txt
+pip install -r requirements/dev.txt
 python -m unittest discover -s tests -v
 ```
 
