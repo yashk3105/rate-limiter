@@ -17,6 +17,10 @@
   <a href="#the-details">The details</a>
 </p>
 
+<p align="center">
+  <a href="https://github.com/yashk3105/rate-limiter/actions/workflows/tests.yml"><img alt="Tests" src="https://github.com/yashk3105/rate-limiter/actions/workflows/tests.yml/badge.svg"></a>
+</p>
+
 A rate limiter decides whether a request may go through under a limit such as 100 a minute, and says when to try again. This one is built twice, in **Python and Java**, and both give the same answers.
 
 The picture is a real run of the code in this repository. Both limiters had a limit of 10 requests in 10 seconds and got the same 43 requests. The bucket starts full and refills while it is used, so **19** got through in one 10-second span. The window counts what really happened, so it never let more than **10** through. [Send your own requests](https://yashk3105.github.io/rate-limiter/) and watch it happen.
